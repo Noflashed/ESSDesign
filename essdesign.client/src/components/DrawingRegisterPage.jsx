@@ -300,12 +300,8 @@ export default function DrawingRegisterPage({ onBack, onOpenDocument, canEdit = 
     useEffect(() => {
         const load = async () => {
             try {
-                let loadedRows = await safetyProjectsAPI.getDrawingRegisterEntries({ force: true });
+                const loadedRows = await safetyProjectsAPI.getDrawingRegisterEntries({ force: true });
                 setSharedRegisterAvailable(true);
-                if (loadedRows.length === 0) {
-                    const saved = localStorage.getItem(STORAGE_KEY);
-                    loadedRows = saved ? JSON.parse(saved) : await readWorkbook(SOURCE_FILE);
-                }
                 setRows(loadedRows.map(row => ({ ...row, dateIssued: formatDateIssued(row.dateIssued) })));
             } catch (error) {
                 console.error('Shared drawing register load failed', error);
