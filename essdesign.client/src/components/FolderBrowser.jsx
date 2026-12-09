@@ -528,6 +528,7 @@ function FolderBrowser({
     onRefreshNeeded,
     canManage = false,
     canUpload = canManage,
+    canShareDocuments = canManage,
     canDeleteDocuments = canManage
 }) {
     const { showToast, updateToast } = useToast();
@@ -1333,7 +1334,7 @@ function FolderBrowser({
     }, []);
 
     const handleContextMenu = (e, item) => {
-        if (!canManage && !(canDeleteDocuments && item?.isDocument)) return;
+        if (!canManage && !((canShareDocuments || canDeleteDocuments) && item?.isDocument)) return;
         e.preventDefault();
         openContextMenu({ x: e.clientX, y: e.clientY }, item);
     };
@@ -1671,7 +1672,7 @@ function FolderBrowser({
                                         visibleItems.map(item => {
                                             const isSelected = selectedPreviewItem?.id === item.id;
                                             const isLatest = item.isDocument && Number(item.revisionNumber) === latestRevisionNumber && latestRevisionNumber > 0;
-                                            const canUseItemActions = canManage || (canDeleteDocuments && item.isDocument);
+                                            const canUseItemActions = canManage || ((canShareDocuments || canDeleteDocuments) && item.isDocument);
 
                                             return viewMode === 'grid' ? (
                                                 <div
@@ -1962,13 +1963,15 @@ function FolderBrowser({
                                 </>
                             )}
 
-                            {(canManage || (canDeleteDocuments && selectedPreviewItem.isDocument)) && (
+                            {(canManage || ((canShareDocuments || canDeleteDocuments) && selectedPreviewItem.isDocument)) && (
                                 <div className="details-actions">
+                                    {(selectedPreviewItem.isDocument ? canShareDocuments : canManage) && (
+                                        <button type="button" className="details-primary-action" onClick={() => handleOpenShareModal(selectedPreviewItem)}>
+                                            <ShareIcon size={16} /> Share
+                                        </button>
+                                    )}
                                     {canManage && (
                                         <>
-                                            <button type="button" className="details-primary-action" onClick={() => handleOpenShareModal(selectedPreviewItem)}>
-                                                <ShareIcon size={16} /> Share
-                                            </button>
                                             {selectedPreviewItem.isDocument && (
                                                 <>
                                                     <button
@@ -2006,7 +2009,7 @@ function FolderBrowser({
                 </div>
             </section>
 
-            {(canManage || canDeleteDocuments) && contextMenu && (
+            {(canManage || canShareDocuments || canDeleteDocuments) && contextMenu && (
                 <div className="context-menu" style={{ top: contextMenu.y, left: contextMenu.x }}>
                     {contextMenu.isEmptySpace && (
                         <button type="button" className="context-menu-item" onClick={() => {
@@ -2052,14 +2055,16 @@ function FolderBrowser({
                     )}
                     {contextMenu.item && contextMenu.item.isDocument && (
                         <>
+                            {canShareDocuments && (
+                                <button type="button" className="context-menu-item" onClick={() => {
+                                    handleOpenShareModal(contextMenu.item);
+                                    setContextMenu(null);
+                                }}>
+                                    <ShareIcon size={15} /> <span>Share PDF</span>
+                                </button>
+                            )}
                             {canManage && (
                                 <>
-                                    <button type="button" className="context-menu-item" onClick={() => {
-                                        handleOpenShareModal(contextMenu.item);
-                                        setContextMenu(null);
-                                    }}>
-                                        <ShareIcon size={15} /> <span>Share PDF</span>
-                                    </button>
                                     <button type="button" className="context-menu-item" onClick={() => {
                                         setReplaceDocumentTarget(contextMenu.item);
                                         setShowReplaceDocumentModal(true);

@@ -587,7 +587,7 @@ namespace ESSDesign.Server.Controllers
         {
             try
             {
-                var adminResult = await RequireDesignManagerAsync();
+                var adminResult = await RequireDesignContributorAsync();
                 if (adminResult.Error != null)
                 {
                     return adminResult.Error;

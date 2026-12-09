@@ -1831,6 +1831,7 @@ function App() {
                     onRefreshNeeded={triggerRefresh}
                     canManage={canManageEssDesign}
                     canUpload={canContributeEssDesign}
+                    canShareDocuments={canContributeEssDesign}
                     canDeleteDocuments={canContributeEssDesign}
                 />
             </div>

@@ -11,7 +11,6 @@ namespace ESSDesign.Server.Services
         private readonly IResend? _resend;
         private readonly string _fromEmail;
         private readonly string _fromName;
-        private readonly string _appBaseUrl;
         private readonly string _frontendUrl;
         private readonly string _shareLinkSecret;
         private readonly ILogger<EmailService> _logger;
@@ -21,7 +20,6 @@ namespace ESSDesign.Server.Services
             _resend = resend;
             _fromEmail = configuration["Resend:FromEmail"] ?? "noreply@essdesign.com";
             _fromName = configuration["Resend:FromName"] ?? "ESS Design System";
-            _appBaseUrl = configuration["AppSettings:BaseUrl"] ?? "https://localhost:7001";
             _frontendUrl = configuration["AppSettings:FrontendUrl"] ?? "https://essdesign.app";
             _shareLinkSecret = configuration["AppSettings:ShareLinkSecret"]
                 ?? configuration["Supabase:ServiceRoleKey"]
@@ -790,6 +788,25 @@ namespace ESSDesign.Server.Services
             return string.IsNullOrWhiteSpace(normalized) ? "Project Data" : normalized;
         }
 
+        private string BuildDocumentPdfButton(Guid documentId, bool hasEssDesign, bool hasThirdPartyDesign)
+        {
+            if (!hasEssDesign && !hasThirdPartyDesign)
+            {
+                return string.Empty;
+            }
+
+            var fileType = hasEssDesign ? "ess" : "thirdparty";
+            var pdfUrl = $"{_frontendUrl.TrimEnd('/')}/api/folders/documents/{documentId:D}/public-download/{fileType}";
+            return $@"
+                <td align=""center"" style=""padding:8px;"">
+                    <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"">
+                        <tr><td align=""center"" style=""border-radius:100px;background-color:#1a73e8;"">
+                            <a href=""{HttpUtility.HtmlAttributeEncode(pdfUrl)}"" style=""display:inline-block;padding:14px 24px;font-size:13px;font-weight:600;color:#ffffff;text-decoration:none;min-width:160px;text-align:center;"">View PDF</a>
+                        </td></tr>
+                    </table>
+                </td>";
+        }
+
         private string BuildDocumentShareEmailContent(
             string documentName,
             string revisionNumber,
@@ -803,10 +820,6 @@ namespace ESSDesign.Server.Services
             string? scaffold,
             string? customMessage)
         {
-            var essLink = hasEssDesign ? $"{_appBaseUrl}/api/folders/documents/{documentId}/public-download/ess" : null;
-            var thirdPartyLink = hasThirdPartyDesign ? $"{_appBaseUrl}/api/folders/documents/{documentId}/public-download/thirdparty" : null;
-            var viewInAppLink = $"{_frontendUrl}/document/{documentId}?folder={folderId}&type=ess&title={HttpUtility.UrlEncode(documentName)}";
-            var openInAppLink = $"{_appBaseUrl}/open/document/{documentId}?folder={folderId}&type=ess&title={HttpUtility.UrlEncode(documentName)}";
             var logoUrl = "https://jyjsbbugskbbhibhlyks.supabase.co/storage/v1/object/public/public-assets/logo-white.png";
             var safeDocumentName = System.Web.HttpUtility.HtmlEncode(documentName);
             var safeRevision = System.Web.HttpUtility.HtmlEncode(revisionNumber);
@@ -815,14 +828,7 @@ namespace ESSDesign.Server.Services
             var safeProject = System.Web.HttpUtility.HtmlEncode(project ?? "-");
             var safeScaffold = System.Web.HttpUtility.HtmlEncode(scaffold ?? "-");
             var customMessageHtml = BuildCustomEmailMessageHtml(sharedByName, customMessage);
-            var openInAppButton = $"<td align=\"center\" style=\"padding:8px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td align=\"center\" style=\"border-radius:100px;background-color:#FF6B35;\"><a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(openInAppLink)}\" style=\"display:inline-block;padding:14px 24px;border-radius:100px;font-size:13px;font-weight:600;color:#ffffff;text-decoration:none;min-width:160px;text-align:center;\">Open in ESS App</a></td></tr></table></td>";
-            var viewInAppButton = $"<td align=\"center\" style=\"padding:8px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td align=\"center\" style=\"border-radius:100px;background-color:#1a1a2e;\"><a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(viewInAppLink)}\" style=\"display:inline-block;padding:14px 24px;border-radius:100px;font-size:13px;font-weight:600;color:#ffffff;text-decoration:none;min-width:160px;text-align:center;\">View in ESS Design</a></td></tr></table></td>";
-            var essButton = hasEssDesign && !string.IsNullOrWhiteSpace(essLink)
-                ? $"<td align=\"center\" style=\"padding:8px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td align=\"center\" style=\"border-radius:100px;background-color:#1a73e8;\"><a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(essLink)}\" style=\"display:inline-block;padding:14px 24px;border-radius:100px;font-size:13px;font-weight:600;color:#ffffff;text-decoration:none;min-width:160px;text-align:center;\">View PDF</a></td></tr></table></td>"
-                : string.Empty;
-            var thirdPartyButton = hasThirdPartyDesign && !string.IsNullOrWhiteSpace(thirdPartyLink)
-                ? $"<td align=\"center\" style=\"padding:8px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td align=\"center\" style=\"border-radius:100px;background-color:#2f855a;\"><a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(thirdPartyLink)}\" style=\"display:inline-block;padding:14px 24px;border-radius:100px;font-size:13px;font-weight:600;color:#ffffff;text-decoration:none;min-width:160px;text-align:center;\">View Third-Party PDF</a></td></tr></table></td>"
-                : string.Empty;
+            var viewPdfButton = BuildDocumentPdfButton(documentId, hasEssDesign, hasThirdPartyDesign);
 
             return $@"
 <!DOCTYPE html>
@@ -855,7 +861,7 @@ namespace ESSDesign.Server.Services
                                 <tr><td style=""padding:14px 20px;border-bottom:1px solid #e2e8f0;""><p style=""font-size:10px;text-transform:uppercase;letter-spacing:0.8px;color:#a0aec0;font-weight:600;margin:0 0 3px;"">Project</p><p style=""font-size:15px;color:#2d3748;font-weight:500;margin:0;"">{safeProject}</p></td></tr>
                                 <tr><td style=""padding:14px 20px;""><p style=""font-size:10px;text-transform:uppercase;letter-spacing:0.8px;color:#a0aec0;font-weight:600;margin:0 0 3px;"">Scaffold</p><p style=""font-size:15px;color:#2d3748;font-weight:500;margin:0;"">{safeScaffold}</p></td></tr>
                             </table>
-                            <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%""><tr>{openInAppButton}{viewInAppButton}{essButton}{thirdPartyButton}</tr></table>
+                            <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%""><tr>{viewPdfButton}</tr></table>
                         </td>
                     </tr>
                     <tr>
@@ -1024,8 +1030,6 @@ namespace ESSDesign.Server.Services
                 $"{safeUpdatedBy}</strong> has replaced the PDF files for this revision. Here are the updated details:");
             html = html.Replace(">Uploaded By<", ">Updated By<");
             html = html.Replace(">Date &amp; Time<", ">Updated At<");
-            html = html.Replace(">View PDF<", ">View PDF<");
-            html = html.Replace(">Download Third-Party version<", ">Download updated Third-Party version<");
 
             return html;
         }
@@ -1044,10 +1048,7 @@ namespace ESSDesign.Server.Services
             string? scaffold,
             string? description)
         {
-            var essLink = hasEssDesign ? $"{_appBaseUrl}/api/folders/documents/{documentId}/public-download/ess" : null;
-            var thirdPartyLink = hasThirdPartyDesign ? $"{_appBaseUrl}/api/folders/documents/{documentId}/public-download/thirdparty" : null;
-            var viewInAppLink = $"{_frontendUrl}/document/{documentId}?folder={folderId}&type=ess&title={HttpUtility.UrlEncode(documentName)}";
-            var openInAppLink = $"{_appBaseUrl}/open/document/{documentId}?folder={folderId}&type=ess&title={HttpUtility.UrlEncode(documentName)}";
+            var viewPdfButton = BuildDocumentPdfButton(documentId, hasEssDesign, hasThirdPartyDesign);
 
             // Use white version of logo for email (upload logo-white.png to your Supabase public-assets bucket)
             var logoUrl = "https://jyjsbbugskbbhibhlyks.supabase.co/storage/v1/object/public/public-assets/logo-white.png";
@@ -1179,61 +1180,7 @@ namespace ESSDesign.Server.Services
                             <p style=""font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#a0aec0;font-weight:600;margin:0 0 20px;text-align:center;"">Actions</p>
                             <!-- Button Container Table -->
                             <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%"">
-                                <tr>";
-
-            // Open in ESS App — custom URL scheme, works from any email client including Outlook
-            html += $@"
-                                    <td align=""center"" valign=""top"" style=""padding:10px;"">
-                                        <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"">
-                                            <tr>
-                                                <td align=""center"" style=""border-radius:100px;background-color:#FF6B35;"">
-                                                    <a href=""{System.Web.HttpUtility.HtmlAttributeEncode(openInAppLink)}"" style=""display:inline-block;padding:16px 32px;border-radius:100px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;min-width:160px;text-align:center;"">Open in ESS App</a>
-                                                </td>
-                                            </tr>
-                                        </table>
-                                    </td>";
-            // View in ESS Design — web fallback for users without the app
-            html += $@"
-                                    <td align=""center"" valign=""top"" style=""padding:10px;"">
-                                        <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"">
-                                            <tr>
-                                                <td align=""center"" style=""border-radius:100px;background-color:#1a1a2e;"">
-                                                    <a href=""{System.Web.HttpUtility.HtmlAttributeEncode(viewInAppLink)}"" style=""display:inline-block;padding:16px 32px;border-radius:100px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;min-width:160px;text-align:center;"">View in ESS Design</a>
-                                                </td>
-                                            </tr>
-                                        </table>
-                                    </td>";
-
-            if (hasEssDesign)
-            {
-                html += $@"
-                                    <td align=""center"" valign=""top"" style=""padding:10px;"">
-                                        <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"">
-                                            <tr>
-                                                <td align=""center"" style=""border-radius:100px;background-color:#FF6B35;"">
-                                                    <a href=""{System.Web.HttpUtility.HtmlAttributeEncode(essLink!)}"" style=""display:inline-block;padding:16px 32px;border-radius:100px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;min-width:160px;text-align:center;"">View PDF</a>
-                                                </td>
-                                            </tr>
-                                        </table>
-                                    </td>";
-            }
-
-            if (hasThirdPartyDesign)
-            {
-                html += $@"
-                                    <td align=""center"" valign=""top"" style=""padding:10px;"">
-                                        <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"">
-                                            <tr>
-                                                <td align=""center"" style=""border-radius:100px;background-color:#FF6B35;"">
-                                                    <a href=""{System.Web.HttpUtility.HtmlAttributeEncode(thirdPartyLink!)}"" style=""display:inline-block;padding:16px 32px;border-radius:100px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;min-width:160px;text-align:center;"">Download Third-Party version</a>
-                                                </td>
-                                            </tr>
-                                        </table>
-                                    </td>";
-            }
-
-            html += $@"
-                                </tr>
+                                <tr>{viewPdfButton}</tr>
                             </table>
                         </td>
                     </tr>
