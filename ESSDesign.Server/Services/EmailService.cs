@@ -1171,7 +1171,7 @@ namespace ESSDesign.Server.Services
                             </table>";
             }
 
-            html += @"
+            html += $@"
                             <!-- Divider -->
                             <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%"" style=""margin:24px 0;"">
                                 <tr><td style=""height:1px;background-color:#e2e8f0;font-size:0;line-height:0;"">&nbsp;</td></tr>
