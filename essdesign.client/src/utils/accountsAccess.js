@@ -8,7 +8,7 @@ export const ACCOUNTS_NAV_ITEMS = [
         { key: 'safety-scaff-tag-register', label: 'Scaff-Tag Register' },
         { key: 'safety-qr-code-register', label: 'QR Code Register' },
     ] },
-    { key: 'design', label: 'ESS Design', children: [{ key: 'drawing-register', label: 'Drawing Register' }] },
+    { key: 'design', label: 'ESS Design', children: [{ key: 'drawing-register', label: 'Drawing Register' }, { key: 'drawing-schedule', label: 'Drawing Schedule' }] },
     { key: 'ess-ai', label: 'ESS AI' },
 ];
 

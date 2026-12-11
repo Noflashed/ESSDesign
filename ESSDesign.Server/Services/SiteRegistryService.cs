@@ -84,6 +84,16 @@ public sealed class SiteRegistryService
         return savedDocument;
     }
 
+    public Task<JsonElement> GetDrawingScheduleAsync(CancellationToken cancellationToken) =>
+        InvokeRpcAsync("ess_get_drawing_schedule", new { }, cancellationToken,
+            "database/migrations/20261211005457_drawing_schedule.sql");
+
+    public Task<JsonElement> ChangeDrawingScheduleAsync(
+        object? entry, Guid[]? ids, string? status, CancellationToken cancellationToken) =>
+        InvokeRpcAsync("ess_drawing_schedule_change",
+            new { p_entry = entry, p_ids = ids, p_status = status }, cancellationToken,
+            "database/migrations/20261211005457_drawing_schedule.sql");
+
     private async Task EnsureLegacyImportedAsync(CancellationToken cancellationToken)
     {
         await ImportLock.WaitAsync(cancellationToken);

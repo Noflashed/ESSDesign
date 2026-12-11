@@ -124,6 +124,74 @@ public sealed class SiteRegistryController : ControllerBase
         }
     }
 
+    private static readonly HashSet<string> DrawingScheduleStatuses = new(StringComparer.Ordinal)
+    {
+        "Planned", "In progress", "In review", "Completed"
+    };
+
+    [HttpGet("drawing-schedule")]
+    public async Task<ActionResult> GetDrawingSchedule(CancellationToken cancellationToken)
+    {
+        if (await GetCurrentUserAsync() == null)
+            return Unauthorized();
+
+        return await RunScheduleOperationAsync(
+            () => _siteRegistryService.GetDrawingScheduleAsync(cancellationToken));
+    }
+
+    [HttpPut("drawing-schedule")]
+    public async Task<ActionResult> SaveScheduledDrawing(
+        SaveScheduledDrawingRequest entry, CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync();
+        if (user == null) return Unauthorized();
+        if (!IsDesignContributor(user)) return StatusCode(403);
+        if (entry.Id == Guid.Empty || entry.DateRequired == default || !DrawingScheduleStatuses.Contains(entry.Status))
+            return BadRequest(new { error = "Enter a valid drawing, date and status." });
+
+        return await RunScheduleOperationAsync(
+            () => _siteRegistryService.ChangeDrawingScheduleAsync(
+                entry with { Design = entry.Design.Trim(), Revision = entry.Revision.Trim() },
+                null, null, cancellationToken),
+            rejectEmpty: true);
+    }
+
+    [HttpPatch("drawing-schedule/status")]
+    public async Task<ActionResult> SetScheduledDrawingStatus(
+        SetScheduledDrawingStatusRequest request, CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync();
+        if (user == null) return Unauthorized();
+        if (!IsDesignContributor(user)) return StatusCode(403);
+        if (!DrawingScheduleStatuses.Contains(request.Status))
+            return BadRequest(new { error = "Select a valid drawing status." });
+
+        return await RunScheduleOperationAsync(
+            () => _siteRegistryService.ChangeDrawingScheduleAsync(
+                null, request.Ids, request.Status, cancellationToken));
+    }
+
+    private async Task<ActionResult> RunScheduleOperationAsync(
+        Func<Task<JsonElement>> operation, bool rejectEmpty = false)
+    {
+        try
+        {
+            var result = await operation();
+            if (rejectEmpty && result.GetArrayLength() == 0)
+                return BadRequest(new { error = "Select an available job site." });
+            return Ok(result);
+        }
+        catch (SiteRegistryUnavailableException)
+        {
+            return StatusCode(503, new { error = "The Drawing Schedule database migration is required." });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Drawing Schedule operation failed");
+            return StatusCode(500, new { error = "The Drawing Schedule request failed." });
+        }
+    }
+
     private static readonly SemaphoreSlim AddDrawingLock = new(1, 1);
 
     /// <summary>

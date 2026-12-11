@@ -2,6 +2,7 @@ import KleinDevices from "./components/KleinDevices";
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import FolderBrowser from './components/FolderBrowser';
 import useProfilePhoto from './hooks/useProfilePhoto';
+import DrawingSchedulePage from './components/DrawingSchedulePage';
 import DrawingRegisterPage from './components/DrawingRegisterPage';
 import ProjectDataRegisterPage from './components/ProjectDataRegisterPage';
 import ScaffoldDashboardPage from './components/ScaffoldDashboardPage';
@@ -33,7 +34,7 @@ import LoadingBrandmark from './components/LoadingBrandmark';
 import PublicSharedFolderPage from './components/PublicSharedFolderPage';
 import { ToastProvider } from './components/Toast';
 import { authAPI, preferencesAPI, foldersAPI, usersAPI, rosteringAPI, resolveProfileImageUrl } from './services/api';
-import { ChartNoAxesCombined, ClipboardCheck, ClipboardList, ListTree, QrCode, Sparkles, Tag, Users } from 'lucide-react';
+import { CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, ListTree, QrCode, Sparkles, Tag, Users } from 'lucide-react';
 import './App.css';
 
 const ESSAIPage = React.lazy(() => import('./components/ESSAIPage'));
@@ -191,6 +192,7 @@ const NAV_PAGE_ICONS = {
     'scaffold-dashboard': ChartNoAxesCombined,
     'design': DesignNavIcon,
     'drawing-register': ClipboardList,
+    'drawing-schedule': CalendarDays,
     'safety-handover-register': ClipboardCheck,
     'safety-day-labour-register': Users,
     'safety-pre-start-register': ClipboardCheck,
@@ -214,12 +216,12 @@ function NavPageIcon({ pageKey, size = 18 }) {
 
 const TRANSPORT_PAGE_KEYS = new Set(['transport-dashboard', 'transport-drivers', 'transport-settings', 'transport-fleet', 'transport-trips', 'material-ordering', 'material-ordering-new', 'material-ordering-active', 'material-ordering-archived', 'truck-schedule', 'truck-delivery-schedule', 'truck-tracking']);
 const MATERIAL_ORDERING_PAGE_KEYS = new Set(['material-ordering', 'material-ordering-new', 'material-ordering-active', 'material-ordering-archived']);
-const DESIGN_PAGE_KEYS = new Set(['landing', 'employee-home', 'profile', 'settings', 'site-information', 'scaffold-register', 'scaffold-dashboard', 'safety', 'safety-handover-register', 'safety-day-labour-register', 'safety-pre-start-register', 'safety-scaff-tag-register', 'safety-qr-code-register', 'safety-scaff-tags', 'safety-swms', 'transport-dashboard', 'transport-drivers', 'transport-settings', 'transport-fleet', 'transport-trips', 'material-ordering', 'material-ordering-new', 'material-ordering-active', 'material-ordering-archived', 'truck-schedule', 'truck-delivery-schedule', 'truck-tracking', 'rostering', 'rostering-tree', 'employees', 'employee-relationships', 'design', 'drawing-register', 'ess-news', 'ess-ai', 'ai-feedback']);
-const SCAFFOLD_DESIGNER_ALLOWED_PAGES = new Set(['landing', 'design', 'drawing-register', 'site-information', 'scaffold-register', 'ess-ai', 'profile', 'settings']);
+const DESIGN_PAGE_KEYS = new Set(['landing', 'employee-home', 'profile', 'settings', 'site-information', 'scaffold-register', 'scaffold-dashboard', 'safety', 'safety-handover-register', 'safety-day-labour-register', 'safety-pre-start-register', 'safety-scaff-tag-register', 'safety-qr-code-register', 'safety-scaff-tags', 'safety-swms', 'transport-dashboard', 'transport-drivers', 'transport-settings', 'transport-fleet', 'transport-trips', 'material-ordering', 'material-ordering-new', 'material-ordering-active', 'material-ordering-archived', 'truck-schedule', 'truck-delivery-schedule', 'truck-tracking', 'rostering', 'rostering-tree', 'employees', 'employee-relationships', 'design', 'drawing-register', 'drawing-schedule', 'ess-news', 'ess-ai', 'ai-feedback']);
+const SCAFFOLD_DESIGNER_ALLOWED_PAGES = new Set(['landing', 'design', 'drawing-register', 'drawing-schedule', 'site-information', 'scaffold-register', 'ess-ai', 'profile', 'settings']);
 const DESIGN_NAV_ITEM = {
     key: 'design',
     label: 'ESS Design',
-    children: [{ key: 'drawing-register', label: 'Drawing Register' }],
+    children: [{ key: 'drawing-register', label: 'Drawing Register' }, { key: 'drawing-schedule', label: 'Drawing Schedule' }],
 };
 const PROJECT_DATA_NAV_ITEM = {
     key: 'safety',
@@ -1794,6 +1796,9 @@ function App() {
             return <ESSNewsPage />;
         }
 
+        if (currentPage === 'drawing-schedule') {
+            return <DrawingSchedulePage canEdit={canContributeEssDesign} />;
+        }
         if (currentPage === 'drawing-register') {
             return <DrawingRegisterPage onBack={() => applyPageState('design', { builder: null, project: null }, { leadingHand: null }, { planDate: null })} onOpenDocument={handleDocumentClick} canEdit={canManageEssDesign} canAddDrawing={canContributeEssDesign} />;
         }

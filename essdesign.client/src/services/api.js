@@ -5741,3 +5741,15 @@ export const scaffoldFormBridge = {
         await apiClient.post('/notifications/project-data-form-shared', payload);
     },
 };
+
+export const drawingScheduleAPI = {
+    async list() {
+        return (await apiClient.get('/site-registry/drawing-schedule')).data;
+    },
+    async save(entry) {
+        return (await apiClient.put('/site-registry/drawing-schedule', entry)).data;
+    },
+    async changeStatus(ids, status) {
+        return (await apiClient.patch('/site-registry/drawing-schedule/status', { ids, status })).data;
+    },
+};
