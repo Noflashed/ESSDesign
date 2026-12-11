@@ -90,9 +90,13 @@ public sealed class SiteRegistryService
 
     public Task<JsonElement> ChangeDrawingScheduleAsync(
         object? entry, Guid[]? ids, string? status, CancellationToken cancellationToken) =>
-        InvokeRpcAsync("ess_drawing_schedule_change",
+        InvokeRpcAsync("ess_drawing_schedule_change_with_revision",
             new { p_entry = entry, p_ids = ids, p_status = status }, cancellationToken,
-            "database/migrations/20261211005457_drawing_schedule.sql");
+            "database/migrations/20261211063246_drawing_schedule_revisions.sql");
+
+    public Task<JsonElement> DeleteScheduledDrawingAsync(Guid id, CancellationToken cancellationToken) =>
+        InvokeRpcAsync("ess_delete_scheduled_drawing", new { p_id = id }, cancellationToken,
+            "database/migrations/20261211063246_drawing_schedule_revisions.sql");
 
     private async Task EnsureLegacyImportedAsync(CancellationToken cancellationToken)
     {

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Ellipsis, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { drawingScheduleAPI, safetyProjectsAPI } from '../services/api';
 import './DrawingRegisterPage.css';
 import './DrawingSchedulePage.css';
@@ -10,10 +10,16 @@ const dateFormat = new Intl.DateTimeFormat('en-AU', {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
 });
 
-function ScheduleForm({ row, builders, busy, error, onClose, onSave }) {
+function ScheduleForm({ row, builders, registerEntries, busy, error, onClose, onSave }) {
     const originalBuilder = builders.find(builder => builder.projects.some(project => project.id === row?.project_id));
     const [builderId, setBuilderId] = useState(originalBuilder?.id ?? '');
     const [projectId, setProjectId] = useState(row?.project_id ?? '');
+    const [isRevision, setIsRevision] = useState(Boolean(row?.revision_source_id));
+    const [sourceId, setSourceId] = useState(row?.revision_source_id ?? '');
+    const [design, setDesign] = useState(row?.design ?? '');
+    const sources = registerEntries.filter(entry => entry.projectId === projectId);
+    const source = sources.find(entry => entry.id === sourceId);
+    const retainedSource = !source && sourceId && sourceId === row?.revision_source_id && projectId === row.project_id;
     const projects = builders.find(builder => builder.id === builderId)?.projects ?? [];
     const preserveSite = row && !projects.some(project => project.id === row.project_id);
 
@@ -21,7 +27,8 @@ function ScheduleForm({ row, builders, busy, error, onClose, onSave }) {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         onSave({
-            projectId, design: fields.get('design').trim(), dateRequired: fields.get('dateRequired'),
+            projectId, design: design.trim(), dateRequired: fields.get('dateRequired'),
+            revisionSourceId: isRevision ? sourceId : null,
             status: fields.get('status'), revision: fields.get('revision').trim(),
         });
     }
@@ -34,32 +41,51 @@ function ScheduleForm({ row, builders, busy, error, onClose, onSave }) {
                     <button type="button" className="register-icon-button" aria-label="Close" disabled={busy} onClick={onClose}><X size={17} /></button>
                 </div>
                 <div className="register-modal-grid">
+                    <label className="schedule-full-field"><span>WORK TYPE</span>
+                        <select value={isRevision ? 'revision' : 'new'} onChange={event => setIsRevision(event.target.value === 'revision')}>
+                            <option value="new">New design</option>
+                            <option value="revision">Revision change</option>
+                        </select>
+                    </label>
                     <label><span>CLIENT</span>
-                        <select autoFocus required value={builderId} onChange={event => { setBuilderId(event.target.value); setProjectId(''); }}>
+                        <select autoFocus required value={builderId} onChange={event => { setBuilderId(event.target.value); setProjectId(''); setSourceId(''); }}>
                             <option value="">{row && !originalBuilder ? row.client : 'Select client'}</option>
                             {builders.map(builder => <option key={builder.id} value={builder.id}>{builder.name}</option>)}
                         </select>
                     </label>
                     <label><span>JOB SITE</span>
-                        <select required value={projectId} onChange={event => setProjectId(event.target.value)}>
+                        <select required value={projectId} onChange={event => { setProjectId(event.target.value); setSourceId(''); }}>
                             <option value="">Select job site</option>
                             {preserveSite && <option value={row.project_id}>{row.job_site}</option>}
                             {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
                         </select>
                     </label>
-                    <label><span>DESIGN REQUIRED</span><input name="design" required maxLength={500} defaultValue={row?.design} /></label>
+                    {isRevision && <label className="schedule-full-field"><span>EXISTING DRAWING</span>
+                        <select required value={sourceId} disabled={!projectId} onChange={event => {
+                            const entry = sources.find(item => item.id === event.target.value);
+                            setSourceId(event.target.value);
+                            if (entry) setDesign(entry.design.slice(0, 500));
+                        }}>
+                            <option value="">{!projectId ? 'Select a job site first' : sources.length ? 'Select a Drawing Register entry' : 'No registered drawings for this job site'}</option>
+                            {retainedSource && <option value={sourceId}>Previously linked drawing</option>}
+                            {sources.map(entry => <option key={entry.id} value={entry.id}>
+                                {[entry.drawingNo, entry.design, entry.revisionNo && `Rev ${entry.revisionNo}`].filter(Boolean).join(' · ')}
+                            </option>)}
+                        </select>
+                    </label>}
+                    <label className="schedule-full-field"><span>DESIGN REQUIRED</span><input name="design" required maxLength={500} value={design} onChange={event => setDesign(event.target.value)} /></label>
                     <label><span>DATE REQUIRED</span><input name="dateRequired" type="date" required defaultValue={row?.date_required} /></label>
                     <label><span>DRAWING STATUS</span>
                         <select name="status" defaultValue={row?.status ?? 'Planned'}>
                             {statuses.map(status => <option key={status}>{status}</option>)}
                         </select>
                     </label>
-                    <label><span>REVISION</span><input name="revision" required maxLength={32} defaultValue={row?.revision ?? ''} /></label>
+                    <label><span>{isRevision ? 'TARGET REVISION' : 'REVISION'}</span><input name="revision" required maxLength={32} defaultValue={row?.revision ?? ''} /></label>
                 </div>
                 {error && <p className="register-field-error" role="alert">{error}</p>}
                 <div className="register-modal-actions">
                     <button type="button" className="register-secondary-button" disabled={busy} onClick={onClose}>Cancel</button>
-                    <button className="register-primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save drawing'}</button>
+                    <button className="register-primary-button" disabled={busy || (isRevision && !source && !retainedSource)}>{busy ? 'Saving…' : 'Save drawing'}</button>
                 </div>
             </form>
         </div>
@@ -69,6 +95,7 @@ function ScheduleForm({ row, builders, busy, error, onClose, onSave }) {
 export default function DrawingSchedulePage({ canEdit }) {
     const [rows, setRows] = useState([]);
     const [builders, setBuilders] = useState([]);
+    const [registerEntries, setRegisterEntries] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadingSites, setLoadingSites] = useState(canEdit);
     const [error, setError] = useState('');
@@ -78,12 +105,36 @@ export default function DrawingSchedulePage({ canEdit }) {
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState('');
     const [ascending, setAscending] = useState(true);
-    const [selected, setSelected] = useState([]);
+    const [rowMenu, setRowMenu] = useState(null);
+    const menuRef = useRef(null);
     const [pageSize, setPageSize] = useState(10);
     const [page, setPage] = useState(1);
     const [draft, setDraft] = useState(null);
     const [busy, setBusy] = useState(false);
     const [saveError, setSaveError] = useState('');
+
+    useEffect(() => {
+        if (!rowMenu) return;
+        menuRef.current?.querySelector('button:not(:disabled)')?.focus();
+        function dismiss(event) {
+            if (event.type === 'keydown') {
+                if (event.key !== 'Escape') return;
+                rowMenu.trigger?.focus();
+            }
+            if (event.type === 'pointerdown' && menuRef.current?.contains(event.target)) return;
+            setRowMenu(null);
+        }
+        window.addEventListener('pointerdown', dismiss);
+        window.addEventListener('keydown', dismiss);
+        window.addEventListener('scroll', dismiss, true);
+        window.addEventListener('resize', dismiss);
+        return () => {
+            window.removeEventListener('pointerdown', dismiss);
+            window.removeEventListener('keydown', dismiss);
+            window.removeEventListener('scroll', dismiss, true);
+            window.removeEventListener('resize', dismiss);
+        };
+    }, [rowMenu]);
 
     useEffect(() => {
         let active = true;
@@ -97,9 +148,13 @@ export default function DrawingSchedulePage({ canEdit }) {
     useEffect(() => {
         if (!canEdit) return;
         let active = true;
-        safetyProjectsAPI.getBuilders({ includeArchived: false })
-            .then(entries => { if (active) setBuilders(entries); })
-            .catch(() => { if (active) setSiteError('Could not load clients and job sites.'); })
+        Promise.all([safetyProjectsAPI.getBuilders({ includeArchived: false }), safetyProjectsAPI.getDrawingRegisterEntries()])
+            .then(([sites, drawings]) => {
+                if (!active) return;
+                setBuilders(sites);
+                setRegisterEntries(drawings);
+            })
+            .catch(() => { if (active) setSiteError('Could not load clients, job sites and existing drawings.'); })
             .finally(() => { if (active) setLoadingSites(false); });
         return () => { active = false; };
     }, [attempt, canEdit]);
@@ -108,18 +163,15 @@ export default function DrawingSchedulePage({ canEdit }) {
     const matching = rows.filter(row => (
         (tab === 'All drawings' || (tab === 'Completed') === (row.status === 'Completed')) &&
         (!filter || row.status === filter) &&
-        [row.client, row.job_site, row.design, row.date_required, row.status, row.revision]
+        [row.client, row.job_site, row.design, row.date_required, row.status, row.revision, row.revision_source_id ? 'Revision change' : '']
             .some(value => value.toLowerCase().includes(search))
     )).sort((left, right) => (ascending ? 1 : -1) * left.date_required.localeCompare(right.date_required));
     const pageCount = Math.max(1, Math.ceil(matching.length / pageSize));
     const currentPage = Math.min(page, pageCount);
     const start = (currentPage - 1) * pageSize;
     const visible = matching.slice(start, start + pageSize);
-    const allSelected = visible.length > 0 && visible.every(row => selected.includes(row.id));
-
     function changeView(update) {
         update();
-        setSelected([]);
         setPage(1);
     }
 
@@ -136,17 +188,33 @@ export default function DrawingSchedulePage({ canEdit }) {
         setDraft({ row, id: row?.id ?? crypto.randomUUID() });
     }
 
+    function openRowMenu(row, x, y, trigger) {
+        setRowMenu({
+            row, trigger,
+            x: Math.max(4, Math.min(x, window.innerWidth - 145)),
+            y: Math.max(4, Math.min(y, window.innerHeight - 75)),
+        });
+    }
+
+    async function deleteRow(row) {
+        setRowMenu(null);
+        if (!window.confirm(`Delete “${row.design}” from Drawing Schedule?`)) return;
+        await save(async () => {
+            await drawingScheduleAPI.remove(row.id);
+            setRows(previous => previous.filter(entry => entry.id !== row.id));
+        });
+    }
+
     async function save(operation, closeForm = false) {
         setBusy(true);
         setSaveError('');
         try {
             const updated = await operation();
-            setRows(previous => {
+            if (updated) setRows(previous => {
                 const entries = new Map(previous.map(row => [row.id, row]));
                 updated.forEach(row => entries.set(row.id, row));
                 return [...entries.values()];
             });
-            setSelected([]);
             setPage(currentPage);
             if (closeForm) setDraft(null);
         } catch (failure) {
@@ -176,31 +244,41 @@ export default function DrawingSchedulePage({ canEdit }) {
             </div>
             {(error || siteError) && <div className="schedule-error" role="alert">{error || siteError} <button onClick={retry}>Retry</button></div>}
             {!draft && saveError && <p className="schedule-error" role="alert">{saveError}</p>}
-            {selected.length > 0 && <div className="schedule-selection">
-                <span>{selected.length} selected</span>
-                <select aria-label="Change selected drawing status" value="" disabled={busy} onChange={event => {
-                    const status = event.target.value;
-                    if (status) save(() => drawingScheduleAPI.changeStatus(selected, status));
-                }}>
-                    <option value="">Change status</option>
-                    {statuses.map(status => <option key={status}>{status}</option>)}
-                </select>
-            </div>}
             <div className="schedule-table-wrap">
                 <table className="schedule-table">
                     <thead><tr>
-                        {canEdit && <th className="schedule-check"><input type="checkbox" aria-label="Select all drawings on this page" checked={allSelected} disabled={!visible.length || busy} onChange={() => setSelected(allSelected ? [] : visible.map(row => row.id))} /></th>}
                         <th scope="col">Drawing Status</th><th scope="col">Client</th><th scope="col">Job Site</th><th scope="col">Design Required</th>
                         <th scope="col" aria-sort={ascending ? 'ascending' : 'descending'}><button type="button" onClick={() => changeView(() => setAscending(!ascending))}>Date Required {ascending ? '↑' : '↓'}</button></th>
                         <th scope="col">Revision</th>
+                        {canEdit && <th scope="col" className="schedule-actions" aria-label="Row actions" />}
                     </tr></thead>
                     <tbody>
-                        {visible.map(row => <tr key={row.id} className={selected.includes(row.id) ? 'selected' : ''}>
-                            {canEdit && <td className="schedule-check"><input type="checkbox" aria-label={`Select ${row.design} at ${row.job_site}`} checked={selected.includes(row.id)} disabled={busy} onChange={() => setSelected(previous => previous.includes(row.id) ? previous.filter(id => id !== row.id) : [...previous, row.id])} /></td>}
-                            <td><span className={`schedule-status status-${statuses.indexOf(row.status)}`}>{row.status}</span></td>
+                        {visible.map(row => <tr key={row.id} onContextMenu={canEdit ? event => {
+                            event.preventDefault();
+                            if (!busy) openRowMenu(row, event.clientX, event.clientY, event.currentTarget.querySelector('.schedule-row-actions'));
+                        } : undefined}>
+                            <td>{canEdit ? (
+                                <select className={`schedule-status status-${statuses.indexOf(row.status)}`} aria-label={`Status for ${row.design}`} value={row.status} disabled={busy} onChange={event => {
+                                    const status = event.target.value;
+                                    save(() => drawingScheduleAPI.changeStatus([row.id], status));
+                                }}>
+                                    {statuses.map(status => <option key={status}>{status}</option>)}
+                                </select>
+                            ) : <span className={`schedule-status status-${statuses.indexOf(row.status)}`}>{row.status}</span>}</td>
                             <td>{row.client}</td><td>{row.job_site}</td>
-                            <td>{canEdit ? <button className="schedule-edit" onClick={() => openForm(row)} disabled={busy || loadingSites || !!siteError}>{row.design}</button> : row.design}</td>
-                            <td className="schedule-date">{dateFormat.format(new Date(row.date_required))}</td><td>{row.revision}</td>
+                            <td>{row.design}</td>
+                            <td className="schedule-date">{dateFormat.format(new Date(row.date_required))}</td>
+                            <td><div className="schedule-revision">
+                                <span>{row.revision}</span>
+                                {row.revision_source_id && <span className="schedule-revision-pill">Revision change</span>}
+                            </div></td>
+                            {canEdit && <td className="schedule-actions">
+                                <button className="schedule-row-actions" type="button" aria-expanded={rowMenu?.row.id === row.id}
+                                    aria-label={`Actions for ${row.design}`} disabled={busy} onClick={event => {
+                                        const bounds = event.currentTarget.getBoundingClientRect();
+                                        openRowMenu(row, bounds.right - 140, bounds.bottom, event.currentTarget);
+                                    }}><Ellipsis size={17} /></button>
+                            </td>}
                         </tr>)}
                         {!visible.length && <tr><td className="schedule-empty" colSpan={canEdit ? 7 : 6}>{loading ? 'Loading drawings…' : error ? 'Schedule unavailable' : 'No drawings in this view.'}</td></tr>}
                     </tbody>
@@ -211,11 +289,15 @@ export default function DrawingSchedulePage({ canEdit }) {
                 <label><select aria-label="Drawings per page" value={pageSize} onChange={event => changeView(() => setPageSize(Number(event.target.value)))}>
                     {[10, 25, 50].map(size => <option key={size} value={size}>{size} per page</option>)}
                 </select></label>
-                <button type="button" aria-label="Previous page" disabled={currentPage === 1} onClick={() => { setSelected([]); setPage(currentPage - 1); }}><ChevronLeft size={16} /></button>
+                <button type="button" aria-label="Previous page" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={16} /></button>
                 <span aria-label="Current page">{currentPage} / {pageCount}</span>
-                <button type="button" aria-label="Next page" disabled={currentPage === pageCount} onClick={() => { setSelected([]); setPage(currentPage + 1); }}><ChevronRight size={16} /></button>
+                <button type="button" aria-label="Next page" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}><ChevronRight size={16} /></button>
             </div>
-            {draft && <ScheduleForm row={draft.row} builders={builders} busy={busy} error={saveError} onClose={() => { setDraft(null); setSaveError(''); }}
+            {rowMenu && <div ref={menuRef} className="schedule-row-menu" role="group" aria-label="Drawing actions" style={{ left: rowMenu.x, top: rowMenu.y }}>
+                <button type="button" disabled={loadingSites || !!siteError} onClick={() => { openForm(rowMenu.row); setRowMenu(null); }}><Pencil size={14} /> Edit drawing</button>
+                <button type="button" onClick={() => deleteRow(rowMenu.row)}><Trash2 size={14} /> Delete drawing</button>
+            </div>}
+            {draft && <ScheduleForm row={draft.row} builders={builders} registerEntries={registerEntries} busy={busy} error={saveError} onClose={() => { setDraft(null); setSaveError(''); }}
                 onSave={entry => save(() => drawingScheduleAPI.save({ ...entry, id: draft.id }), true)} />}
         </main>
     );

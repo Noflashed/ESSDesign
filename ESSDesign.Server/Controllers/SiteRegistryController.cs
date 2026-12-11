@@ -171,6 +171,17 @@ public sealed class SiteRegistryController : ControllerBase
                 null, request.Ids, request.Status, cancellationToken));
     }
 
+    [HttpDelete("drawing-schedule/{id:guid}")]
+    public async Task<ActionResult> DeleteScheduledDrawing(Guid id, CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync();
+        if (user == null) return Unauthorized();
+        if (!IsDesignContributor(user)) return StatusCode(403);
+
+        return await RunScheduleOperationAsync(
+            () => _siteRegistryService.DeleteScheduledDrawingAsync(id, cancellationToken));
+    }
+
     private async Task<ActionResult> RunScheduleOperationAsync(
         Func<Task<JsonElement>> operation, bool rejectEmpty = false)
     {
@@ -178,7 +189,7 @@ public sealed class SiteRegistryController : ControllerBase
         {
             var result = await operation();
             if (rejectEmpty && result.GetArrayLength() == 0)
-                return BadRequest(new { error = "Select an available job site." });
+                return BadRequest(new { error = "Select an available job site and, for revision work, a drawing from that site." });
             return Ok(result);
         }
         catch (SiteRegistryUnavailableException)

@@ -5752,4 +5752,7 @@ export const drawingScheduleAPI = {
     async changeStatus(ids, status) {
         return (await apiClient.patch('/site-registry/drawing-schedule/status', { ids, status })).data;
     },
+    async remove(id) {
+        await apiClient.delete(`/site-registry/drawing-schedule/${encodeURIComponent(id)}`);
+    },
 };
